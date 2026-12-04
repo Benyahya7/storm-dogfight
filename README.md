@@ -1,59 +1,36 @@
-# Storm Dogfight — Browser Edition
+# Storm Dogfight — browser edition
 
-The same dogfight as the Android APK (v1.0.1), rebuilt for the browser:
-**you in the fighter vs COBRA in the red biplane, first to 3 kills, over the ocean.**
-Plus the one shared online room — everyone who opens the link flies in the same sky.
+The real Godot web export of **Storm Dogfight** — the same project, same
+engine and same 3D models as the Android APK. Not a rebuild: the APK project
+(`storm-godot`, Godot 4.7.2) exported to Web.
 
-Live link: **https://benyahya7.github.io/storm-dogfight/**
+**Play it:** https://benyahya7.github.io/storm-dogfight/
 
 ## How to play
 
-- **Single Player** — you vs COBRA (AI), first to 3 kills wins the round.
-- **Multiplayer — One Room** — pick a callsign, join. No room codes: everyone on
-  the link is in the same sky, with a live scoreboard. If you are alone in the
-  room, COBRA fills in so there is always someone to fight. When a second pilot
-  joins, COBRA stands down.
+- **Single Player** — you vs COBRA (red biplane), first to 3 kills over the
+  ocean. Cannon, lock-on missiles, boost, snap roll to dodge. Works offline.
+- **Multiplayer** — one shared room, no codes. Pick a callsign, join, take
+  off. Everyone flies in the same sky; live scoreboard, first to the top.
+  The first player to open the page becomes the host; the room stays open
+  as long as the host is in it.
 
-## Controls
+Controls: WASD / arrows to fly, F or Space to fire, M for missile,
+Shift boost, R snap roll, Esc pause. Touch buttons on phones.
 
-| Action | Keyboard | Touch |
-|---|---|---|
-| Steer (bank / pitch) | Arrows / WASD | Left virtual joystick |
-| Rudder | Q / E | — |
-| Cannon (300 rounds, ~18/s) | F / Space / click | FIRE (hold) |
-| Missile (6, lock-on 0.7s) | M / right-click | MSL |
-| Boost | Shift (hold) | BOOST (hold) |
-| Brake | X | — |
-| Snap roll (dodge a missile) | R | ROLL |
-| Throttle | — | Left slider |
-| Pause | Esc | II button |
+## Tech
 
-**Rules (same as the APK):** 5 hits downs a jet (missile = 2). Empty weapons
-reload in 5 s. Roll just as an incoming missile's red ring closes to dodge it —
-fire a missile within 3 s after a dodge for 3 free missiles. Hit the sea and
-your jet explodes; restart from the panel. Shot down? Parachute, then respawn
-airborne with everything refilled.
+- Godot 4.7.2, GL Compatibility renderer (WebGL 2) — the same renderer as
+  the APK, so the look matches.
+- Multiplayer: PeerJS cloud (0.peerjs.com, free, no key) for signaling +
+  Godot WebRTCMultiplayerPeer, star topology (host relays). Thread support
+  off (GitHub Pages cannot send COOP/COEP headers).
+- LimboAI (enemy brain) ships its web wasm build.
 
-## How the online room works
+## Rebuild
 
-No server code. The room runs on the **PeerJS public broker** (free,
-`peerjs.min.js` is bundled in this repo — no CDN needed at runtime). The first
-pilot to open the room becomes the host under the fixed room id; later pilots
-connect to the host, and the host relays positions, hits and kills at 10 Hz.
-It is a best-effort free relay: on a slow connection you may see other jets
-jump. If the room cannot be reached, the game says so and you keep playing
-solo vs COBRA.
+Open `storm-godot` in Godot 4.7.2 on the laptop and export the **Web**
+preset (release, no threads) to `storm-godot-web/`. Copy `peerjs.min.js`
+and `storm-bridge.js` next to `index.html` and push.
 
-## Files
-
-- `index.html` — the whole game (canvas, HUD, touch controls, sounds).
-- `peerjs.min.js` — PeerJS 1.5.5 client (MIT), bundled so the page works offline
-  of any CDN.
-- `README.md` — this file.
-
-## Credits
-
-- Game built by Raiss for Soufiane Ait benyahya, Dec 2026.
-- Inspired by Storm (https://storm.game) by Robot Global FZCO — this is an
-  original re-implementation, not their code or art. Jets are drawn shapes.
-- PeerJS client: MIT licence (https://github.com/peers/peerjs).
+See `BUILD_LOG.md` for the export and verification notes.

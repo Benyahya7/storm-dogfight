@@ -13,8 +13,17 @@
 // Events: {type:"open",peerjs_id} {type:"taken",peerjs_id}
 //         {type:"conn",peerjs_id} {type:"msg",from,data}
 //         {type:"closed",peerjs_id} {type:"error",message}
+// ICE servers (v1.0.3): Google STUN + the free Open Relay TURN server
+// (openrelay.metered.ca, public demo credentials). The PeerJS
+// DataConnection is itself a WebRTC connection, so it needs TURN too —
+// phones behind carrier NAT often cannot connect directly, and a dead
+// TURN entry is harmless (ICE falls back to STUN / direct).
 window.stormNet = (function () {
   var ROOM_ID = "storm-dogfight-room";
+  var ICE_SERVERS = [
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+    { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turns:openrelay.metered.ca:443"], username: "openrelayproject", credential: "openrelayproject" }
+  ];
   var peer = null;
   var conns = {};   // peerjsId -> DataConnection
   var inbox = [];
@@ -38,7 +47,7 @@ window.stormNet = (function () {
         if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
         conns = {};
         myId = id;
-        peer = new Peer(id, { debug: 0 });
+        peer = new Peer(id, { debug: 0, config: { iceServers: ICE_SERVERS } });
         peer.on("open", function (pid) {
           myId = pid;
           status = (pid === ROOM_ID) ? "host" : "client";

@@ -1,0 +1,1224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Storm Dogfight — Browser Edition</title>
+<style>
+  :root { --orange:#ff9a1f; --red:#ff3b30; --green:#37d67a; --panel:rgba(6,18,32,.78); }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#06121f; font-family:"Courier New",ui-monospace,monospace; color:#fff; }
+  #game { position:fixed; inset:0; }
+  canvas#view { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .hidden { display:none !important; }
+  /* ---------- menu ---------- */
+  #menu { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:linear-gradient(180deg,#0a2a4a 0%,#06121f 55%,#04101c 100%); z-index:30; text-align:center; padding:20px; }
+  #menu h1 { font-size:clamp(38px,9vw,72px); letter-spacing:8px; color:#fff; text-shadow:0 0 24px rgba(255,154,31,.8); }
+  #menu h1 span { color:var(--orange); }
+  #menu p.sub { color:#9fd0ff; letter-spacing:3px; font-size:clamp(12px,2.5vw,16px); }
+  #menu .card { background:var(--panel); border:1px solid #2b5a86; border-radius:12px; padding:16px 20px; width:min(480px,94vw); }
+  #menu .card label { display:block; color:#9fd0ff; font-size:12px; letter-spacing:2px; margin-bottom:6px; text-align:left; }
+  #callsign { width:100%; padding:12px; font-size:18px; letter-spacing:2px; text-align:center; border-radius:8px; border:1px solid #2b5a86;
+    background:#0a2438; color:#fff; font-family:inherit; text-transform:uppercase; }
+  .btn { display:block; width:min(480px,94vw); padding:15px; font-size:19px; letter-spacing:3px; font-family:inherit; cursor:pointer;
+    border-radius:10px; border:2px solid var(--orange); background:#ff9a1f; color:#1a1206; font-weight:bold; }
+  .btn:hover { background:#ffb347; }
+  .btn.ghost { background:transparent; color:var(--orange); }
+  .btn.ghost:hover { background:rgba(255,154,31,.15); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  #menu .rules { font-size:12.5px; line-height:1.7; color:#bcd9ef; text-align:left; }
+  #menu .rules b { color:#fff; }
+  #roomStatus { min-height:18px; font-size:13px; color:#ffd27a; letter-spacing:1px; }
+  /* ---------- HUD ---------- */
+  #hud { position:absolute; inset:0; pointer-events:none; z-index:10; }
+  #minimap { position:absolute; top:10px; left:10px; width:150px; height:150px; border:2px solid rgba(255,255,255,.35);
+    border-radius:6px; background:rgba(4,20,38,.6); }
+  #hullBox { position:absolute; top:10px; left:50%; transform:translateX(-50%); text-align:center; }
+  .hullRow { display:flex; gap:3px; justify-content:center; margin:2px 0; }
+  .seg { width:26px; height:11px; background:#123; border:1px solid #3a6ea5; border-radius:2px; }
+  .seg.on { background:var(--green); box-shadow:0 0 6px rgba(55,214,122,.8); }
+  .seg.on.hurt { background:var(--orange); }
+  .seg.on.crit { background:var(--red); }
+  #hullBox .who { font-size:11px; letter-spacing:2px; color:#cfe6ff; }
+  #scoreBox { position:absolute; top:10px; right:70px; text-align:right; font-size:16px; letter-spacing:2px;
+    text-shadow:0 1px 4px #000; }
+  #scoreBox .big { font-size:24px; }
+  #scoreBox .big b { color:var(--orange); }
+  #speedBox { position:absolute; left:12px; bottom:12px; font-size:17px; letter-spacing:1px; text-shadow:0 1px 4px #000; }
+  #speedBox small { color:#9fd0ff; font-size:12px; }
+  #ammoBox { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); text-align:center; font-size:16px;
+    letter-spacing:1px; text-shadow:0 1px 4px #000; }
+  #boostBar { display:flex; gap:3px; justify-content:center; margin-top:4px; }
+  #boostBar .seg { width:30px; height:9px; }
+  #boostBar .seg.on { background:var(--orange); box-shadow:0 0 6px rgba(255,154,31,.8); }
+  #hintBox { position:absolute; right:12px; bottom:12px; font-size:11.5px; color:#bcd9ef; text-align:right; line-height:1.6;
+    text-shadow:0 1px 3px #000; }
+  #crosshair { position:absolute; left:50%; top:50%; width:44px; height:44px; transform:translate(-50%,-50%); pointer-events:none; }
+  #warnRing { position:absolute; left:50%; top:50%; border:4px solid var(--red); border-radius:50%;
+    transform:translate(-50%,-50%); pointer-events:none; box-shadow:0 0 18px rgba(255,59,48,.7); }
+  #centerMsg { position:absolute; left:50%; top:34%; transform:translate(-50%,-50%); text-align:center; z-index:12;
+    text-shadow:0 2px 8px #000; }
+  #centerMsg .big { font-size:clamp(26px,6vw,44px); letter-spacing:4px; color:#fff; }
+  #centerMsg .small { font-size:15px; color:#ffd27a; letter-spacing:2px; margin-top:6px; }
+  #scoreboard { position:absolute; top:64px; right:12px; background:var(--panel); border:1px solid #2b5a86; border-radius:8px;
+    padding:8px 10px; font-size:13px; line-height:1.7; min-width:150px; text-align:left; }
+  #scoreboard .row.me { color:var(--orange); }
+  #scoreboard h4 { font-size:11px; letter-spacing:2px; color:#9fd0ff; margin-bottom:2px; }
+  #netStatus { position:absolute; left:50%; top:170px; transform:translateX(-50%); font-size:12px; color:#ffd27a;
+    letter-spacing:1px; text-shadow:0 1px 3px #000; }
+  /* ---------- touch controls ---------- */
+  #touch { position:absolute; inset:0; z-index:20; pointer-events:none; }
+  #stick { position:absolute; left:18px; bottom:86px; width:128px; height:128px; border-radius:50%;
+    background:rgba(255,255,255,.07); border:2px solid rgba(255,255,255,.35); pointer-events:auto; touch-action:none; }
+  #stickKnob { position:absolute; left:50%; top:50%; width:56px; height:56px; border-radius:50%;
+    background:rgba(255,255,255,.35); border:2px solid #fff; transform:translate(-50%,-50%); }
+  #throttle { position:absolute; left:158px; bottom:86px; width:34px; height:128px; pointer-events:auto; touch-action:none;
+    background:rgba(255,255,255,.07); border:2px solid rgba(255,255,255,.35); border-radius:17px; }
+  #throttleFill { position:absolute; left:0; right:0; bottom:0; background:var(--orange); border-radius:15px; height:55%; }
+  .tbtn { position:absolute; width:74px; height:74px; border-radius:50%; border:2px solid #fff; color:#fff; font-size:13px;
+    font-family:inherit; letter-spacing:1px; background:rgba(255,154,31,.35); pointer-events:auto; touch-action:none; }
+  .tbtn:active { background:rgba(255,154,31,.75); }
+  #btnFire { right:20px; bottom:96px; width:88px; height:88px; background:rgba(255,59,48,.4); }
+  #btnMsl  { right:118px; bottom:170px; }
+  #btnBoost{ right:118px; bottom:80px; }
+  #btnRoll { right:20px; bottom:196px; }
+  #btnPause { position:absolute; top:10px; right:12px; width:44px; height:44px; border-radius:8px; z-index:21;
+    background:var(--panel); border:1px solid #2b5a86; color:#fff; font-size:20px; pointer-events:auto; }
+  /* ---------- pause / end panels ---------- */
+  .panel { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:rgba(3,10,20,.82); z-index:40; text-align:center; padding:20px; }
+  .panel h2 { font-size:clamp(28px,6vw,44px); letter-spacing:5px; }
+  .panel p { color:#bcd9ef; font-size:15px; line-height:1.6; }
+  @media (max-width:700px){
+   #minimap { width:104px; height:104px; }
+   #speedBox { font-size:14px; bottom:230px; }
+   #ammoBox { bottom:230px; font-size:13px; }
+   #hintBox { display:none; }
+   #scoreboard { top:118px; }
+   #netStatus { top:120px; }
+ }
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="hidden">
+    <canvas id="minimap" width="150" height="150"></canvas>
+    <div id="hullBox">
+      <div class="who">YOU</div><div class="hullRow" id="hullYou"></div>
+      <div class="who" id="enemyName">COBRA</div><div class="hullRow" id="hullEnemy"></div>
+    </div>
+    <div id="scoreBox"><div class="big"><b id="scoreYou">0</b> &nbsp;|&nbsp; <span id="scoreEnemy">0</span></div><div id="scoreLabel">YOU &nbsp;|&nbsp; COBRA</div></div>
+    <div id="speedBox"><span id="spd">SPD 0</span><br><span id="alt">ALT 16514</span><br><small id="thr">THR 55%</small></div>
+    <div id="ammoBox"><div><span id="ammo">AMMO 300</span> &nbsp; <span id="msl">MSL 6</span></div><div id="boostBar"></div><div id="lockMsg" style="color:#ffd27a;margin-top:3px;min-height:16px"></div></div>
+    <div id="hintBox">F / SPACE cannon &nbsp; M missile &nbsp; SHIFT boost<br>X brake &nbsp; R snap roll &nbsp; Q / E rudder &nbsp; ESC pause</div>
+    <div id="crosshair"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="13" fill="none" stroke="#fff" stroke-width="2"/><line x1="22" y1="2" x2="22" y2="12" stroke="#fff" stroke-width="2"/><line x1="22" y1="32" x2="22" y2="42" stroke="#fff" stroke-width="2"/><line x1="2" y1="22" x2="12" y2="22" stroke="#fff" stroke-width="2"/><line x1="32" y1="22" x2="42" y2="22" stroke="#fff" stroke-width="2"/></svg></div>
+    <div id="warnRing" class="hidden"></div>
+    <div id="centerMsg" class="hidden"><div class="big" id="centerBig"></div><div class="small" id="centerSmall"></div></div>
+    <div id="scoreboard" class="hidden"><h4>ROOM — LIVE</h4><div id="boardRows"></div></div>
+    <div id="netStatus"></div>
+  </div>
+
+  <div id="touch" class="hidden">
+    <div id="stick"><div id="stickKnob"></div></div>
+    <div id="throttle"><div id="throttleFill"></div></div>
+    <button class="tbtn" id="btnFire">FIRE</button>
+    <button class="tbtn" id="btnMsl">MSL</button>
+    <button class="tbtn" id="btnBoost">BOOST</button>
+    <button class="tbtn" id="btnRoll">ROLL</button>
+  </div>
+  <button id="btnPause" class="hidden">&#10074;&#10074;</button>
+
+  <div id="menu">
+    <h1>STORM <span>DOGFIGHT</span></h1>
+    <p class="sub">YOU vs COBRA &nbsp;•&nbsp; FIRST TO 3 KILLS &nbsp;•&nbsp; OVER THE OCEAN</p>
+    <div class="card">
+      <label for="callsign">YOUR CALLSIGN (FOR THE ONLINE ROOM)</label>
+      <input id="callsign" maxlength="12" value="PILOT" autocomplete="off">
+    </div>
+    <button class="btn" id="btnSingle">SINGLE PLAYER</button>
+    <button class="btn ghost" id="btnMulti">MULTIPLAYER — ONE ROOM</button>
+    <div id="roomStatus"></div>
+    <div class="card rules">
+      <b>HOW TO FLY:</b> Arrows / WASD steer — left &amp; right bank and turn, up &amp; down pitch.
+      <b>F</b> or <b>Space</b> cannon (300 rounds), <b>M</b> missile — hold the enemy in your sights
+      until the box turns <b style="color:#ff3b30">red</b>, then fire. <b>Shift</b> boost, <b>X</b> brake,
+      <b>R</b> snap roll to dodge a missile, <b>Q / E</b> rudder. 5 hits downs a jet.
+      Hit the sea and you explode — then restart.<br>
+      <b>ONLINE ROOM:</b> everyone who opens this link and picks a callsign flies in the same sky.
+      No room codes. Touch controls appear on your phone.
+    </div>
+  </div>
+
+  <div id="pausePanel" class="panel hidden">
+    <h2>PAUSED</h2>
+    <button class="btn" id="btnResume">RESUME</button>
+    <button class="btn ghost" id="btnRestart">RESTART ROUND</button>
+    <button class="btn ghost" id="btnQuit">QUIT TO MENU</button>
+  </div>
+
+  <div id="endPanel" class="panel hidden">
+    <h2 id="endTitle">YOU WIN</h2>
+    <p id="endText"></p>
+    <button class="btn" id="btnAgain">FLY AGAIN</button>
+    <button class="btn ghost" id="btnEndMenu">BACK TO MENU</button>
+  </div>
+
+  <div id="crashPanel" class="panel hidden">
+    <h2 id="crashTitle">CRASHED INTO THE SEA</h2>
+    <p>Your jet hit the water and exploded.</p>
+    <button class="btn" id="btnCrashRestart">RESTART</button>
+    <button class="btn ghost" id="btnCrashMenu">BACK TO MENU</button>
+  </div>
+</div>
+<script src="peerjs.min.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   STORM DOGFIGHT — browser edition (same rules as APK v1.0.1)
+   Single player vs COBRA (first to 3) + one shared online room (PeerJS).
+   No server code: the room runs on the free PeerJS public broker.
+   ===================================================================== */
+/* ---------------- utils ---------------- */
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+const $ = (id) => document.getElementById(id);
+const canvas = $('view'), ctx = canvas.getContext('2d');
+const mmCanvas = $('minimap'), mm = mmCanvas.getContext('2d');
+let W = 0, H = 0;
+function resize() {
+  W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight;
+  const s = Math.min(window.innerWidth, 700) < 700 ? 104 : 150;
+  mmCanvas.width = s; mmCanvas.height = s;
+}
+window.addEventListener('resize', resize); resize();
+
+/* ---------------- audio (synthesized, WebAudio) ---------------- */
+const AudioSys = {
+  ctx: null, master: null, enabled: true,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.35;
+      this.master.connect(this.ctx.destination);
+    } catch (e) { this.enabled = false; }
+  },
+  blip(freq, dur, type, vol, slideTo) {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
+  noise(dur, vol, filterFreq, slideTo) {
+    if (!this.ctx || !this.enabled) return;
+    const t = this.ctx.currentTime, len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(filterFreq || 1200, t);
+    if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol || 0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t);
+  },
+  cannon() { this.noise(0.09, 0.5, 900, 300); this.blip(160, 0.08, 'square', 0.12, 70); },
+  missile() { this.noise(0.7, 0.35, 2500, 400); },
+  explosion() { this.noise(1.1, 0.6, 700, 90); this.blip(90, 0.9, 'sine', 0.35, 30); },
+  lockBeep(locked) { this.blip(locked ? 1320 : 880, 0.07, 'sine', 0.16); },
+  hit() { this.blip(220, 0.12, 'sawtooth', 0.2, 90); },
+  click() { this.blip(660, 0.05, 'sine', 0.12); }
+};
+
+/* ---------------- input ---------------- */
+const keys = {};
+const input = { pitch: 0, roll: 0, rudder: 0, throttle: 0.55, boost: false, brake: false, fire: false, missile: false, rollSnap: false };
+let mouseDownL = false, mouseDownR = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+  keys[e.code] = true; AudioSys.init();
+  if (e.code === 'Escape') togglePause();
+  if (e.code === 'KeyR') doSnapRoll();
+  if (e.code === 'KeyM') fireMissile();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+canvas.addEventListener('mousedown', (e) => { AudioSys.init(); if (e.button === 0) mouseDownL = true; if (e.button === 2) mouseDownR = true; });
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouseDownL = false; if (e.button === 2) mouseDownR = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function readKeyboard(dt) {
+  input.roll = (keys['ArrowLeft'] || keys['KeyA'] ? -1 : 0) + (keys['ArrowRight'] || keys['KeyD'] ? 1 : 0);
+  input.pitch = (keys['ArrowUp'] || keys['KeyW'] ? 1 : 0) + (keys['ArrowDown'] || keys['KeyS'] ? -1 : 0);
+  input.rudder = (keys['KeyQ'] ? -1 : 0) + (keys['KeyE'] ? 1 : 0);
+  input.boost = !!keys['ShiftLeft'] || !!keys['ShiftRight'] || touch.boost;
+  input.brake = !!keys['KeyX'] || touch.brake;
+  input.fire = !!(keys['KeyF'] || keys['Space'] || mouseDownL || touch.fire);
+  if (mouseDownR) fireMissile();
+  // Keyboard has no throttle keys (APK: Shift = boost, X = brake); throttle stays put.
+}
+
+/* ---------------- touch controls ---------------- */
+const touch = { active: false, fire: false, boost: false, brake: false, sx: 0, sy: 0 };
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+function bindHold(el, on, off) {
+  const start = (e) => { e.preventDefault(); AudioSys.init(); on(); };
+  const end = (e) => { e.preventDefault(); off(); };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start); el.addEventListener('mouseup', end); el.addEventListener('mouseleave', end);
+}
+bindHold($('btnFire'), () => { touch.fire = true; }, () => { touch.fire = false; });
+bindHold($('btnBoost'), () => { touch.boost = true; }, () => { touch.boost = false; });
+bindHold($('btnMsl'), () => { fireMissile(); }, () => {});
+bindHold($('btnRoll'), () => { doSnapRoll(); }, () => {});
+(function () {
+  const stick = $('stick'), knob = $('stickKnob');
+  let pid = null;
+  function setKnob(dx, dy) {
+    const r = 34, m = Math.hypot(dx, dy);
+    if (m > r) { dx = dx / m * r; dy = dy / m * r; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    touch.sx = dx / r; touch.sy = dy / r;
+  }
+  stick.addEventListener('touchstart', (e) => { e.preventDefault(); pid = e.changedTouches[0].identifier; touch.active = true; }, { passive: false });
+  stick.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) if (t.identifier === pid) {
+      const r = stick.getBoundingClientRect();
+      setKnob(t.clientX - (r.left + r.width / 2), t.clientY - (r.top + r.height / 2));
+    }
+  }, { passive: false });
+  const end = (e) => { for (const t of e.changedTouches) if (t.identifier === pid) { pid = null; touch.active = false; setKnob(0, 0); } };
+  stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
+  const thr = $('throttle');
+  function setThr(e) {
+    const r = thr.getBoundingClientRect();
+    const y = (e.touches ? e.touches[0].clientY : e.clientY);
+    input.throttle = clamp(1 - (y - r.top) / r.height, 0, 1);
+    $('throttleFill').style.height = (input.throttle * 100) + '%';
+  }
+  thr.addEventListener('touchstart', (e) => { e.preventDefault(); setThr(e); }, { passive: false });
+  thr.addEventListener('touchmove', (e) => { e.preventDefault(); setThr(e); }, { passive: false });
+  thr.addEventListener('mousedown', (e) => { setThr(e); });
+})();
+
+/* ---------------- world ---------------- */
+const WORLD = 4200; // sea plane half-size
+const ISLANDS = [
+  { x: -900, z: -1100, r: 260 }, { x: 800, z: -1400, r: 220 }, { x: 1500, z: 300, r: 300 },
+  { x: -1500, z: 600, r: 240 }, { x: 300, z: 1500, r: 280 }, { x: -600, z: 1800, r: 200 }
+];
+const CARRIER = { x: 0, z: -600, len: 320, heading: 0.35 };
+const CLOUDS = [];
+for (let i = 0; i < 24; i++) CLOUDS.push({ x: rand(-2000, 2000), z: rand(-2000, 2000), y: rand(120, 320), s: rand(60, 150) });
+
+/* ---------------- jets ---------------- */
+function makeJet(opts) {
+  return {
+    id: opts.id, name: opts.name, color: opts.color || '#222', isPlayer: !!opts.isPlayer, isAI: !!opts.isAI,
+    x: opts.x || 0, y: opts.y || 90, z: opts.z || 0,
+    heading: opts.heading || 0, pitch: 0, roll: 0, speed: 60,
+    throttle: 0.55, boost: 100, damage: 0, ammo: 300, missiles: 6, kills: 0,
+    alive: true, dead: false, reloadT: 0, lockT: 0, locked: false, lastHitAt: 0,
+    snapT: 0, snapCd: 0, dodgeWindowUntil: 0, counterMissiles: 0,
+    vx: 0, vz: 0, vy: 0, aiState: 'patrol', aiT: 0, aiTarget: null, fireCd: 0, mslCd: 0,
+    trail: [], exploded: false, parachute: false, respawnT: 0
+  };
+}
+const player = makeJet({ id: 'you', name: 'YOU', color: '#2b2f36', isPlayer: true, x: -300, z: 400, heading: Math.PI / 2 });
+const cobra = makeJet({ id: 'cobra', name: 'COBRA', color: '#b02020', isAI: true, x: 300, z: -400, heading: -Math.PI / 2 });
+
+/* ---------------- game state ---------------- */
+const G = {
+  mode: 'menu',           // menu | single | multi
+  paused: false, over: false, winner: null,
+  scoreYou: 0, scoreEnemy: 0, killsToWin: 3,
+  time: 0, missiles: [], particles: [], tracers: [], floaters: [],
+  lockBeepT: 0, shake: 0, slowmo: 1,
+  room: null, // multiplayer room state (see part 3)
+  callsign: 'PILOT'
+};
+function resetJet(j, spawn) {
+  j.x = spawn.x; j.z = spawn.z; j.y = spawn.y; j.heading = spawn.heading;
+  j.pitch = 0; j.roll = 0; j.speed = 60; j.throttle = 0.55;
+  j.damage = 0; j.ammo = 300; j.missiles = 6; j.boost = 100;
+  j.alive = true; j.dead = false; j.reloadT = 0; j.lockT = 0; j.locked = false;
+  j.snapT = 0; j.snapCd = 0; j.trail = []; j.exploded = false; j.parachute = false; j.respawnT = 0;
+}
+function resetRound() {
+  resetJet(player, { x: -300, z: 400, y: 90, heading: Math.PI / 2 });
+  resetJet(cobra, { x: 300, z: -400, y: 90, heading: -Math.PI / 2 });
+  player.kills = 0; cobra.kills = 0;
+  G.scoreYou = 0; G.scoreEnemy = 0; G.missiles = []; G.particles = []; G.tracers = [];
+  G.over = false; G.winner = null; G.time = 0;
+  $('endPanel').classList.add('hidden'); $('crashPanel').classList.add('hidden');
+}
+function displayAlt(y) { return Math.round(3000 + y * 155); }
+function displaySpd(s) { return Math.round(s * 3.6); }
+
+/* ---------------- flight model ---------------- */
+function stepJet(j, dt, ctl) {
+  if (!j.alive) return;
+  if (!isFinite(j.heading) || !isFinite(j.x) || !isFinite(j.y) || !isFinite(j.z)) {
+    j.heading = 0; j.x = clamp(j.x || 0, -2000, 2000); j.y = 90; j.z = clamp(j.z || 0, -2000, 2000);
+  }
+  // throttle / speed
+  const target = (30 + ctl.throttle * 190) * (ctl.boost && j.boost > 0 ? 1.35 : 1) * (ctl.brake ? 0.45 : 1);
+  j.speed = lerp(j.speed, target, dt * 0.9);
+  if (ctl.boost && j.boost > 0) j.boost = Math.max(0, j.boost - dt * 22);
+  else j.boost = Math.min(100, j.boost + dt * 7);
+  // roll + turn (bank into the turn, auto-level)
+  const rollTarget = clamp(ctl.roll * 1.1 + ctl.rudder * 0.25, -1.2, 1.2) * (j.snapT > 0 ? 2.2 : 1);
+  j.roll = lerp(j.roll, rollTarget, dt * (j.snapT > 0 ? 14 : 3.2));
+  const turnRate = j.roll * 0.9 * (0.5 + j.speed / 220);
+  j.heading += turnRate * dt;
+  // pitch
+  const pitchTarget = clamp(ctl.pitch * 0.55, -0.6, 0.6);
+  j.pitch = lerp(j.pitch, pitchTarget, dt * 2.6);
+  // stall: too slow -> nose drops
+  if (j.speed < 45) j.pitch = lerp(j.pitch, -0.5, dt * 1.2);
+  // snap roll timer
+  if (j.snapT > 0) j.snapT -= dt;
+  if (j.snapCd > 0) j.snapCd -= dt;
+  // integrate
+  const ch = Math.cos(j.heading), sh = Math.sin(j.heading), cp = Math.cos(j.pitch);
+  j.x += sh * cp * j.speed * dt;
+  j.z += ch * cp * j.speed * dt;
+  j.y += Math.sin(j.pitch) * j.speed * dt;
+  // soft arena bound (turn back gently past the edge)
+  const d = Math.hypot(j.x, j.z);
+  if (d > WORLD) { j.heading += angDiff(Math.atan2(-j.x, -j.z), j.heading) * dt * 0.8; }
+  // ceiling
+  if (j.y > 620) { j.y = 620; j.pitch = Math.min(j.pitch, 0); }
+  // trail
+  j.trail.push({ x: j.x, y: j.y, z: j.z, t: 0 });
+  if (j.trail.length > 26) j.trail.shift();
+}
+function doSnapRoll() {
+  if (G.mode === 'menu' || G.paused || !player.alive || player.snapCd > 0) return;
+  player.snapT = 0.55; player.snapCd = 1.2;
+}
+
+/* ---------------- projection (chase camera) ---------------- */
+function project(j, px, py, pz) {
+  const dx = px - j.x, dy = py - j.y, dz = pz - j.z;
+  const ch = Math.cos(j.heading), sh = Math.sin(j.heading);
+  const fwd = dx * sh + dz * ch;          // forward distance
+  const right = dx * ch - dz * sh;         // right offset
+  const cp = Math.cos(j.pitch), sp = Math.sin(j.pitch);
+  const up = dy * cp - fwd * sp;
+  const fwd2 = dy * sp + fwd * cp;
+  if (fwd2 < 12) return null;
+  const focal = H * 0.9;
+  const horizonY = H * 0.5 + j.pitch * focal * 0.85;
+  return { x: W / 2 + (right / fwd2) * focal, y: horizonY - (up / fwd2) * focal, s: focal / fwd2, d: fwd2, behind: false };
+}
+function horizonY() { return H * 0.5 + player.pitch * H * 0.9 * 0.85; }
+
+/* ---------------- drawing ---------------- */
+function drawJetShape(x, y, s, roll, color, biplane) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(roll); ctx.scale(s, s);
+  ctx.fillStyle = color;
+  // fuselage (rear view: body + wings)
+  ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(3, -6); ctx.lineTo(3, 10); ctx.lineTo(0, 14); ctx.lineTo(-3, 10); ctx.lineTo(-3, -6); ctx.closePath(); ctx.fill();
+  // main wings
+  ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(-26, 8); ctx.lineTo(-26, 12); ctx.lineTo(-3, 6); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(3, -2); ctx.lineTo(26, 8); ctx.lineTo(26, 12); ctx.lineTo(3, 6); ctx.closePath(); ctx.fill();
+  if (biplane) { // COBRA's red biplane: second wing above
+    ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(-22, -2); ctx.lineTo(-22, 1); ctx.lineTo(-3, -6); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(3, -10); ctx.lineTo(22, -2); ctx.lineTo(22, 1); ctx.lineTo(3, -6); ctx.closePath(); ctx.fill();
+  }
+  // tail
+  ctx.beginPath(); ctx.moveTo(-2, 10); ctx.lineTo(-12, 16); ctx.lineTo(-12, 18); ctx.lineTo(0, 14); ctx.lineTo(12, 18); ctx.lineTo(12, 16); ctx.lineTo(2, 10); ctx.closePath(); ctx.fill();
+  // canopy
+  ctx.fillStyle = '#9fd0ff'; ctx.beginPath(); ctx.arc(0, -8, 2.6, 0, TAU); ctx.fill();
+  // afterburner
+  ctx.fillStyle = '#ff9a1f'; ctx.beginPath(); ctx.moveTo(-2, 14); ctx.lineTo(0, 14 + 6 + Math.random() * 5); ctx.lineTo(2, 14); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawWorld() {
+  const hy = horizonY();
+  // sky
+  const sky = ctx.createLinearGradient(0, 0, 0, hy);
+  sky.addColorStop(0, '#0e4d8a'); sky.addColorStop(1, '#7ec3ee');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, Math.max(0, hy));
+  // sun
+  ctx.fillStyle = 'rgba(255,244,200,.9)'; ctx.beginPath(); ctx.arc(W * 0.78, hy - H * 0.22, 26, 0, TAU); ctx.fill();
+  // sea
+  const sea = ctx.createLinearGradient(0, hy, 0, H);
+  sea.addColorStop(0, '#1f7fd0'); sea.addColorStop(1, '#0a3d6e');
+  ctx.fillStyle = sea; ctx.fillRect(0, Math.max(0, hy), W, H - Math.max(0, hy));
+  // sun glitter on the sea
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  for (let i = 0; i < 24; i++) {
+    const gx = ((i * 173 + G.time * 12) % (W + 80)) - 40;
+    ctx.fillRect(gx, hy + 20 + (i * 37 % Math.max(10, H - hy - 30)), 26, 2);
+  }
+  // islands (flat-topped green mesas)
+  for (const isl of ISLANDS) {
+    const p = project(player, isl.x, 0, isl.z);
+    if (!p) continue;
+    const w = isl.r * p.s * 2;
+    if (w < 4) continue;
+    const top = p.y - 26 * p.s;
+    ctx.fillStyle = '#5d8a4a';
+    ctx.beginPath(); ctx.moveTo(p.x - w / 2, p.y); ctx.lineTo(p.x - w * 0.32, top); ctx.lineTo(p.x + w * 0.32, top); ctx.lineTo(p.x + w / 2, p.y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#3f9e4d';
+    ctx.beginPath(); ctx.moveTo(p.x - w * 0.32, top); ctx.lineTo(p.x + w * 0.32, top); ctx.lineTo(p.x + w * 0.22, top - 6 * p.s); ctx.lineTo(p.x - w * 0.22, top - 6 * p.s); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#8a8f96';
+    ctx.fillRect(p.x - w / 2, p.y - 3, w, 3);
+  }
+  // carrier (grey, hull number 76)
+  {
+    const p = project(player, CARRIER.x, 0, CARRIER.z);
+    if (p && p.d < 4000) {
+      const len = CARRIER.len * p.s, wid = Math.max(3, 26 * p.s);
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(0.12);
+      ctx.fillStyle = '#7d838c'; ctx.fillRect(-len / 2, -wid / 2, len, wid);
+      ctx.fillStyle = '#5a6068'; ctx.fillRect(-len * 0.1, -wid / 2 - 8 * p.s, len * 0.16, 8 * p.s);
+      ctx.fillStyle = '#ffd23e';
+      for (let i = -4; i <= 4; i++) ctx.fillRect(i * len / 10, -1.5, 5, 3);
+      if (len > 60) { ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(13 * p.s)}px monospace`; ctx.fillText('76', -len / 2 + 8, wid / 2 - 4); }
+      ctx.restore();
+    }
+  }
+  // clouds
+  ctx.fillStyle = 'rgba(255,255,255,.92)';
+  for (const c of CLOUDS) {
+    const p = project(player, c.x, c.y, c.z);
+    if (!p) continue;
+    const s = c.s * p.s;
+    if (s < 2) continue;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, s, s * 0.36, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(p.x + s * 0.5, p.y + s * 0.06, s * 0.6, s * 0.28, 0, 0, TAU); ctx.fill();
+  }
+}
+function drawEnemyJet(j) {
+  const p = project(player, j.x, j.y, j.z);
+  if (!p || p.d > 2600) return { onScreen: false, p };
+  const onScreen = p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40;
+  if (onScreen) {
+    const s = clamp(26 * p.s, 0.35, 3.2);
+    // contrail
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y + 14 * s); ctx.lineTo(p.x, p.y + 34 * s); ctx.stroke();
+    drawJetShape(p.x, p.y, s, j.roll * 0.7, j.color, j.name === 'COBRA');
+    // target box: only on the jet you are aiming at (yellow acquiring / red locked)
+    if (currentTarget() === j) {
+      const box = 34 * s + 14;
+      ctx.strokeStyle = player.locked ? '#ff3b30' : '#ffd23e'; ctx.lineWidth = player.locked ? 3 : 2;
+      ctx.strokeRect(p.x - box / 2, p.y - box / 2, box, box);
+      ctx.fillStyle = player.locked ? '#ff3b30' : '#ffd23e';
+      ctx.font = `bold ${Math.max(10, 11 * s)}px monospace`;
+      ctx.fillText(j.name, p.x - box / 2, p.y - box / 2 - 5);
+    }
+  }
+  return { onScreen, p };
+}
+function drawPlayerJet() {
+  const cx = W / 2, cy = H * 0.78;
+  // contrails
+  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx - 14, cy + 16); ctx.lineTo(cx - 20, cy + 44); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + 14, cy + 16); ctx.lineTo(cx + 20, cy + 44); ctx.stroke();
+  drawJetShape(cx, cy, 1.5, player.roll * 0.9, '#2b2f36', false);
+  // tracers
+  for (const t of G.tracers) {
+    ctx.strokeStyle = `rgba(255,220,120,${t.a})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke();
+  }
+  // missiles
+  for (const m of G.missiles) {
+    const p = project(player, m.x, m.y, m.z);
+    if (!p) continue;
+    ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2, 4 * p.s), 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,200,200,.7)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + (Math.random() - 0.5) * 8, p.y + 14); ctx.stroke();
+  }
+  // particles (explosions / smoke)
+  for (const pt of G.particles) {
+    const p = project(player, pt.x, pt.y, pt.z);
+    if (!p) continue;
+    ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.5, pt.size * p.s), 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+function explode(x, y, z, big) {
+  const n = big ? 42 : 26;
+  for (let i = 0; i < n; i++) {
+    G.particles.push({
+      x, y, z, vx: rand(-40, 40), vy: rand(-10, 60), vz: rand(-40, 40),
+      size: rand(3, big ? 14 : 9), life: rand(0.6, 1.4), max: 1.4,
+      color: ['#ff9a1f', '#ff5a1f', '#ffd23e', '#666', '#999'][Math.floor(Math.random() * 5)]
+    });
+  }
+  AudioSys.explosion();
+  G.shake = big ? 14 : 8;
+}
+
+/* ---------------- combat ---------------- */
+function dist3(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+function angleTo(from, to) {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const yaw = Math.atan2(dx, dz);
+  const dy = to.y - from.y, d = Math.hypot(dx, dz);
+  return { yaw, pitch: Math.atan2(dy, d), dist: Math.hypot(dx, dy, dz) };
+}
+function aimError(shooter, target) {
+  const a = angleTo(shooter, target);
+  return { yawErr: angDiff(a.yaw, shooter.heading), pitchErr: a.pitch - shooter.pitch, dist: a.dist };
+}
+let fireAcc = 0;
+function tryCannon(j, dt, isPlayerJet) {
+  if (!j.alive || j.ammo <= 0) return;
+  j.fireAcc = (j.fireAcc || 0) + dt;
+  const interval = 1 / 18;
+  while (j.fireAcc >= interval) {
+    j.fireAcc -= interval;
+    j.ammo--;
+    if (isPlayerJet) AudioSys.cannon();
+    // tracer from shooter toward aim point
+    const tgt = j.isPlayer ? currentTarget() : player;
+    if (tgt && tgt.alive) {
+      const err = aimError(j, tgt);
+      const hit = Math.abs(err.yawErr) < 0.11 && Math.abs(err.pitchErr) < 0.09 && err.dist < 700;
+      if (isPlayerJet) {
+        const sx = W / 2 + rand(-6, 6), sy = H * 0.78 - 10;
+        const p = project(player, tgt.x, tgt.y, tgt.z);
+        const ex = p ? p.x + rand(-8, 8) : W / 2 + rand(-40, 40), ey = p ? p.y + rand(-8, 8) : H * 0.4;
+        G.tracers.push({ x1: sx, y1: sy, x2: ex, y2: ey, a: 0.9 });
+      }
+      if (hit) {
+        if (G.mode === 'multi' && G.room && tgt.id && tgt.id !== 'cobra') {
+          // Remote human: the victim applies the damage (its own client is authoritative).
+          G.room.sendEvent({ t: 'hit', target: tgt.id, points: 1, by: G.room.myId, byName: G.callsign });
+          AudioSys.hit();
+        } else applyDamage(tgt, 1, j);
+      }
+    }
+    if (j.ammo <= 0) { j.reloadT = 5; break; }
+  }
+}
+function currentTarget() {
+  if (G.mode === 'multi') return nearestRemote() || cobra;
+  return cobra;
+}
+function nearestRemote() {
+  if (!G.room) return null;
+  let best = null, bd = 1e9;
+  for (const p of G.room.players.values()) {
+    if (p.id === G.room.myId || !p.alive) continue;
+    const d = Math.hypot(p.x - player.x, p.y - player.y, p.z - player.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+function applyDamage(target, points, attacker) {
+  if (!target.alive || G.over) return;
+  target.damage += points;
+  target.lastHitAt = G.time;
+  if (target.isPlayer) AudioSys.hit();
+  if (target.damage >= 5) {
+    killJet(target, attacker);
+  } else if (target.isAI && target.damage >= 3) {
+    target.aiState = 'evade'; target.aiT = 2.5;
+  }
+}
+function killJet(j, attacker) {
+  j.alive = false; j.dead = true; j.respawnT = 2.6;
+  explode(j.x, j.y, j.z, true);
+  if (attacker) {
+    attacker.kills++;
+    if (attacker.isPlayer) { G.scoreYou = attacker.kills; }
+    else if (attacker.isAI || attacker.name === 'COBRA') { G.scoreEnemy = attacker.kills; }
+  }
+  if (j.isPlayer) {
+    j.parachute = true;
+    showCenter('SHOT DOWN BY ' + (attacker ? attacker.name : 'COBRA'), 'Parachute out — respawning…');
+  } else {
+    showCenter(j.name + ' SHOT DOWN', attacker && attacker.isPlayer ? 'Nice kill — ' + G.scoreYou + ' of 3' : '');
+    setTimeout(hideCenter, 1600);
+  }
+  if (G.mode === 'multi' && G.room) G.room.sendEvent({ t: 'kill', victim: (j.isPlayer ? G.room.myId : j.id), victimName: j.name, by: attacker ? (attacker.id || null) : null });
+  checkRoundEnd();
+}
+function checkRoundEnd() {
+  if (G.over) return;
+  if (G.scoreYou >= G.killsToWin) return endRound(true);
+  if (G.scoreEnemy >= G.killsToWin) return endRound(false);
+}
+function endRound(won) {
+  G.over = true; G.winner = won ? 'you' : 'enemy';
+  $('endTitle').textContent = won ? 'YOU WIN — 3 KILLS' : 'COBRA WINS — 3 KILLS';
+  $('endText').textContent = won
+    ? 'First to 3 kills. COBRA is down — the sky is yours.'
+    : 'COBRA reached 3 kills first. Fly again and take him down.';
+  $('endPanel').classList.remove('hidden');
+}
+function waterCrash(j) {
+  if (!j.alive) return;
+  j.alive = false; j.dead = true;
+  j.respawnT = j.isPlayer ? 0 : 2.6; // player waits for the RESTART button; COBRA respawns
+  explode(j.x, 2, j.z, true);
+  if (j.isPlayer) {
+    $('crashPanel').classList.remove('hidden');
+    if (G.mode === 'multi' && G.room) G.room.sendEvent({ t: 'crash', victim: G.room.myId, victimName: j.name });
+  } else {
+    // COBRA hit the sea: counts as a kill for the player
+    player.kills++; G.scoreYou = player.kills;
+    showCenter('COBRA CRASHED INTO THE SEA', 'Kill ' + G.scoreYou + ' of 3');
+    setTimeout(hideCenter, 1600);
+    checkRoundEnd();
+  }
+}
+function fireMissile() {
+  if (G.mode === 'menu' || G.paused || G.over || !player.alive) return;
+  const tgt = currentTarget();
+  if (!tgt || !tgt.alive) { flashLock('NO TARGET'); return; }
+  if (player.counterMissiles > 0) {
+    launchMissile(player, tgt, true);
+    player.counterMissiles--;
+    return;
+  }
+  if (player.missiles <= 0) { flashLock('MSL EMPTY — RELOADING'); return; }
+  if (!player.locked) { flashLock('NO LOCK — HOLD HIM IN YOUR SIGHTS'); return; }
+  launchMissile(player, tgt, false);
+  player.missiles--;
+  player.lockT = 0; player.locked = false;
+}
+function launchMissile(shooter, target, free) {
+  const m = {
+    x: shooter.x, y: shooter.y - 2, z: shooter.z, speed: shooter.speed + 120,
+    target, shooter, life: 6, free: !!free, trail: []
+  };
+  G.missiles.push(m);
+  AudioSys.missile();
+  if (shooter.isPlayer && G.mode === 'multi' && G.room) G.room.sendEvent({ t: 'missile', from: shooter.id, at: target.id });
+}
+function stepMissiles(dt) {
+  for (let i = G.missiles.length - 1; i >= 0; i--) {
+    const m = G.missiles[i];
+    m.life -= dt;
+    const tgt = m.target;
+    if (!tgt || !tgt.alive || m.life <= 0) { G.missiles.splice(i, 1); continue; }
+    const a = angleTo(m, tgt);
+    const desiredHeading = a.yaw, desiredPitch = a.pitch;
+    m.heading = m.heading === undefined ? desiredHeading : m.heading;
+    m.heading += clamp(angDiff(desiredHeading, m.heading), -2.4 * dt, 2.4 * dt);
+    m.pitch = (m.pitch || 0) + clamp(desiredPitch - (m.pitch || 0), -2.0 * dt, 2.0 * dt);
+    const ch = Math.cos(m.heading), sh = Math.sin(m.heading), cp = Math.cos(m.pitch);
+    m.x += sh * cp * m.speed * dt; m.z += ch * cp * m.speed * dt; m.y += Math.sin(m.pitch) * m.speed * dt;
+    const d = dist3(m, tgt);
+    if (d < 14) {
+      explode(m.x, m.y, m.z, false);
+      applyDamage(tgt, 2, m.shooter);
+      G.missiles.splice(i, 1);
+    }
+  }
+}
+
+/* ---------------- COBRA AI ---------------- */
+function stepCobraAI(dt) {
+  const c = cobra;
+  if (!c.alive) return;
+  c.aiT -= dt; c.fireCd -= dt; c.mslCd -= dt;
+  const err = aimError(c, player);
+  const ctl = { pitch: 0, roll: 0, rudder: 0, throttle: 0.6, boost: false, brake: false };
+  const playerBehind = Math.abs(err.yawErr) > 2.2 && err.dist < 350;
+  if (c.aiState === 'evade' || c.aiState === 'flee') {
+    ctl.roll = 1; ctl.pitch = -0.4; ctl.throttle = 0.8; ctl.boost = true;
+    if (c.aiT <= 0) { c.aiState = 'chase'; c.aiT = rand(2, 4); }
+  } else if (playerBehind && c.aiT <= 0) {
+    c.aiState = 'evade'; c.aiT = 2.0;
+  } else {
+    // chase: steer to get behind the player
+    c.aiState = 'chase';
+    const wantYaw = err.yawErr;
+    ctl.roll = clamp(wantYaw * 1.4, -1, 1);
+    ctl.pitch = clamp(err.pitchErr * 1.2, -0.6, 0.6);
+    ctl.throttle = err.dist > 420 ? 0.85 : 0.55;
+    // attack: cannon when the player is in front and close
+    if (Math.abs(err.yawErr) < 0.12 && Math.abs(err.pitchErr) < 0.1 && err.dist < 650 && c.fireCd <= 0) {
+      tryCannon(c, dt, false);
+      c.fireCd = 0.12;
+    }
+    // missile: lock then fire
+    if (Math.abs(err.yawErr) < 0.2 && err.dist < 600) {
+      c.lockT += dt;
+      if (c.lockT >= 0.7 && c.missiles > 0 && c.mslCd <= 0) {
+        launchMissile(c, player, false); c.missiles--; c.lockT = 0; c.mslCd = 6;
+        showMissileWarning();
+      }
+    } else c.lockT = Math.max(0, c.lockT - dt * 2);
+    if (c.aiT <= 0) c.aiT = rand(3, 6);
+  }
+  stepJet(c, dt, ctl);
+  // keep COBRA out of the sea
+  if (c.y < 12) { c.y = 12; c.pitch = 0.3; }
+}
+let warnRingT = 0;
+function showMissileWarning() {
+  warnRingT = 1;
+  const ring = $('warnRing');
+  ring.classList.remove('hidden');
+  AudioSys.blip(440, 0.4, 'sawtooth', 0.25, 880);
+}
+function stepMissileWarning(dt) {
+  if (warnRingT <= 0) return;
+  warnRingT -= dt;
+  const ring = $('warnRing');
+  const size = 40 + (1 - warnRingT) * 320;
+  ring.style.width = size + 'px'; ring.style.height = size + 'px';
+  if (warnRingT <= 0) ring.classList.add('hidden');
+}
+
+/* ---------------- HUD ---------------- */
+function buildHull() {
+  for (const id of ['hullYou', 'hullEnemy']) {
+    const el = $(id); el.innerHTML = '';
+    for (let i = 0; i < 6; i++) { const s = document.createElement('div'); s.className = 'seg'; el.appendChild(s); }
+  }
+  const bb = $('boostBar'); bb.innerHTML = '';
+  for (let i = 0; i < 6; i++) { const s = document.createElement('div'); s.className = 'seg'; bb.appendChild(s); }
+}
+buildHull();
+function updateHUD() {
+  const segsY = $('hullYou').children, segsE = $('hullEnemy').children;
+  const leftY = Math.max(0, 6 - player.damage), leftE = Math.max(0, 6 - cobra.damage);
+  for (let i = 0; i < 6; i++) {
+    segsY[i].className = 'seg' + (i < leftY ? ' on' + (leftY <= 2 ? ' crit' : leftY <= 3 ? ' hurt' : '') : '');
+    segsE[i].className = 'seg' + (i < leftE ? ' on' + (leftE <= 2 ? ' crit' : leftE <= 3 ? ' hurt' : '') : '');
+  }
+  const bb = $('boostBar').children, bl = Math.round(player.boost / 100 * 6);
+  for (let i = 0; i < 6; i++) bb[i].className = 'seg' + (i < bl ? ' on' : '');
+  $('spd').textContent = 'SPD ' + displaySpd(player.speed);
+  $('alt').textContent = 'ALT ' + displayAlt(Math.max(0, player.y));
+  $('thr').textContent = 'THR ' + Math.round(input.throttle * 100) + '%';
+  $('ammo').textContent = player.reloadT > 0 ? 'RELOADING ' + Math.ceil(player.reloadT) + 's' : 'AMMO ' + player.ammo;
+  $('msl').textContent = 'MSL ' + (player.missiles + player.counterMissiles);
+  $('scoreYou').textContent = G.scoreYou;
+  $('scoreEnemy').textContent = G.scoreEnemy;
+  $('enemyName').textContent = G.mode === 'multi' ? 'ENEMIES' : 'COBRA';
+  $('scoreLabel').textContent = G.mode === 'multi' ? 'YOU  |  ROOM' : 'YOU  |  COBRA';
+}
+function flashLock(msg) {
+  $('lockMsg').textContent = msg;
+  clearTimeout(flashLock._t);
+  flashLock._t = setTimeout(() => { $('lockMsg').textContent = ''; }, 1800);
+}
+function showCenter(big, small) {
+  $('centerBig').textContent = big; $('centerSmall').textContent = small || '';
+  $('centerMsg').classList.remove('hidden');
+}
+function hideCenter() { $('centerMsg').classList.add('hidden'); }
+function drawMinimap() {
+  const s = mmCanvas.width, sc = s / (WORLD * 2);
+  mm.fillStyle = '#0a3d6e'; mm.fillRect(0, 0, s, s);
+  mm.fillStyle = '#3f9e4d';
+  for (const isl of ISLANDS) { mm.beginPath(); mm.arc((isl.x + WORLD) * sc, (isl.z + WORLD) * sc, Math.max(2, isl.r * sc), 0, TAU); mm.fill(); }
+  mm.strokeStyle = '#9aa2ab'; mm.lineWidth = 3;
+  mm.save(); mm.translate((CARRIER.x + WORLD) * sc, (CARRIER.z + WORLD) * sc); mm.rotate(CARRIER.heading);
+  mm.fillStyle = '#c8ccd2'; mm.fillRect(-160 * sc, -6, 320 * sc, 12); mm.restore();
+  const dot = (x, z, color, r) => { mm.fillStyle = color; mm.beginPath(); mm.arc((x + WORLD) * sc, (z + WORLD) * sc, r, 0, TAU); mm.fill(); };
+  if (G.mode === 'multi' && G.room) for (const p of G.room.players.values()) dot(p.x, p.z, p.id === G.room.myId ? '#fff' : p.color, 3);
+  dot(player.x, player.z, '#fff', 4);
+  if (G.mode !== 'multi' && cobra.alive) dot(cobra.x, cobra.z, '#ff3b30', 4);
+  // north marker
+  mm.fillStyle = '#fff'; mm.font = 'bold 11px monospace'; mm.fillText('N', s - 13, 13);
+}
+
+/* ---------------- main loop ---------------- */
+let lastT = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
+  lastT = t;
+  if (G.mode === 'menu' || G.paused) return;
+  G.time += dt;
+  // reload timers
+  for (const j of [player, cobra]) if (j.reloadT > 0) { j.reloadT -= dt; if (j.reloadT <= 0) { j.ammo = 300; j.missiles = 6; } }
+  // respawns
+  for (const j of [player, cobra]) {
+    if (!j.alive && j.respawnT > 0) {
+      j.respawnT -= dt;
+      if (j.respawnT <= 0) {
+        const sp = j.isPlayer ? { x: -300, z: 400, y: 90, heading: Math.PI / 2 } : { x: 300, z: -400, y: 90, heading: -Math.PI / 2 };
+        resetJet(j, sp);
+        if (j.isPlayer) { hideCenter(); $('crashPanel').classList.add('hidden'); }
+      }
+    }
+  }
+  if (player.alive) {
+    readKeyboard(dt);
+    // touch stick overrides keyboard axes
+    if (touch.active) {
+      input.roll = clamp(touch.sx, -1, 1);
+      input.pitch = clamp(-touch.sy, -1, 1);
+    }
+    stepJet(player, dt, input);
+    // lock-on vs current target
+    const tgt = currentTarget();
+    if (tgt && tgt.alive) {
+      const err = aimError(player, tgt);
+      const inCone = Math.abs(err.yawErr) < 0.22 && Math.abs(err.pitchErr) < 0.18 && err.dist < 650;
+      if (inCone) {
+        player.lockT += dt;
+        if (player.lockT >= 0.7 && !player.locked) { player.locked = true; AudioSys.lockBeep(true); flashLock('LOCKED — FIRE!'); }
+        else if (!player.locked && G.time - G.lockBeepT > 0.45) { G.lockBeepT = G.time; AudioSys.lockBeep(false); }
+      } else { player.lockT = Math.max(0, player.lockT - dt * 2); player.locked = false; }
+    } else { player.lockT = 0; player.locked = false; }
+    // cannon
+    if (input.fire) tryCannon(player, dt, true); else player.fireAcc = 0;
+    // water crash
+    if (player.y <= 0 && !G.over) { player.y = 0; waterCrash(player); }
+    // missile dodge: snap roll while warning ring is small
+    if (player.snapT > 0.3 && warnRingT > 0 && warnRingT < 0.55) {
+      warnRingT = 0; $('warnRing').classList.add('hidden');
+      player.dodgeWindowUntil = G.time + 3;
+      player.counterMissiles = 3;
+      flashLock('DODGED! COUNTER — 3 FREE MISSILES');
+      showCenter('DODGED!', 'Fire now — 3 free missiles');
+      setTimeout(hideCenter, 1200);
+    }
+    if (G.time > player.dodgeWindowUntil) player.counterMissiles = 0;
+  }
+  if (G.mode === 'single' && cobra.alive) stepCobraAI(dt);
+  if (G.mode === 'multi' && cobra.alive && G.room && G.room.players.size <= 1) stepCobraAI(dt); // COBRA fills an empty room
+  stepMissiles(dt);
+  stepMissileWarning(dt);
+  // particles
+  for (let i = G.particles.length - 1; i >= 0; i--) {
+    const p = G.particles[i];
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if (p.life <= 0) G.particles.splice(i, 1);
+  }
+  for (let i = G.tracers.length - 1; i >= 0; i--) { G.tracers[i].a -= dt * 6; if (G.tracers[i].a <= 0) G.tracers.splice(i, 1); }
+  // render
+  ctx.save();
+  if (G.shake > 0.3) { ctx.translate(rand(-G.shake, G.shake), rand(-G.shake, G.shake)); G.shake *= 0.86; }
+  drawWorld();
+  let enemyDraw = { onScreen: false, p: null };
+  if (G.mode === 'multi' && G.room) {
+    for (const p of G.room.players.values()) {
+      if (p.id === G.room.myId || !p.alive) continue;
+      const r = drawEnemyJet(p);
+      if (r.onScreen) enemyDraw = r;
+    }
+    if (cobra.alive && G.room.players.size <= 1) enemyDraw = drawEnemyJet(cobra);
+  } else if (cobra.alive) {
+    enemyDraw = drawEnemyJet(cobra);
+  }
+  // off-screen enemy marker (red square pinned to the edge)
+  if (enemyDraw.p && !enemyDraw.onScreen) {
+    const ex = clamp(enemyDraw.p.x, 24, W - 24), ey = clamp(enemyDraw.p.y, 24, H - 24);
+    ctx.fillStyle = '#ff3b30'; ctx.fillRect(ex - 7, ey - 7, 14, 14);
+  }
+  if (player.alive) drawPlayerJet();
+  else if (player.parachute) {
+    // parachute descent
+    const px = W / 2, py = H * 0.42;
+    ctx.fillStyle = '#ff7a1f'; ctx.beginPath(); ctx.arc(px, py, 34, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 34, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#222'; ctx.fillRect(px - 4, py + 26, 8, 12);
+    ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.moveTo(px - 30, py); ctx.lineTo(px, py + 26); ctx.moveTo(px + 30, py); ctx.lineTo(px, py + 26); ctx.stroke();
+  }
+  ctx.restore();
+  updateHUD();
+  drawMinimap();
+  if (G.mode === 'multi' && G.room) G.room.tick(dt);
+}
+requestAnimationFrame(frame);
+
+/* ---------------- flow: menu / pause / end ---------------- */
+function showMenu() {
+  G.mode = 'menu'; G.paused = false;
+  $('menu').classList.remove('hidden');
+  $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); $('btnPause').classList.add('hidden');
+  $('pausePanel').classList.add('hidden'); $('endPanel').classList.add('hidden'); $('crashPanel').classList.add('hidden');
+  $('scoreboard').classList.add('hidden');
+  if (G.room) { G.room.leave(); G.room = null; }
+}
+function startGame(mode) {
+  AudioSys.init(); AudioSys.click();
+  G.callsign = ($('callsign').value || 'PILOT').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12) || 'PILOT';
+  resetRound();
+  G.mode = mode;
+  $('menu').classList.add('hidden');
+  $('hud').classList.remove('hidden'); $('btnPause').classList.remove('hidden');
+  if (isTouch) $('touch').classList.remove('hidden');
+  if (mode === 'multi') { $('scoreboard').classList.remove('hidden'); Room.join(G.callsign); }
+  else { $('scoreboard').classList.add('hidden'); }
+}
+function togglePause() {
+  if (G.mode === 'menu' || G.over) return;
+  G.paused = !G.paused;
+  $('pausePanel').classList.toggle('hidden', !G.paused);
+}
+$('btnSingle').onclick = () => startGame('single');
+$('btnMulti').onclick = () => startGame('multi');
+$('btnResume').onclick = () => togglePause();
+$('btnRestart').onclick = () => { G.paused = false; $('pausePanel').classList.add('hidden'); resetRound(); };
+$('btnQuit').onclick = () => showMenu();
+$('btnAgain').onclick = () => { resetRound(); };
+$('btnEndMenu').onclick = () => showMenu();
+$('btnCrashRestart').onclick = () => { $('crashPanel').classList.add('hidden'); resetRound(); };
+$('btnCrashMenu').onclick = () => showMenu();
+$('btnPause').onclick = () => togglePause();
+
+/* ---------------- test hooks (used by the headless verification) ---------------- */
+window.__storm = {
+  state() {
+    return {
+      mode: G.mode, paused: G.paused, over: G.over,
+      scoreYou: G.scoreYou, scoreEnemy: G.scoreEnemy,
+      player: { x: player.x, y: player.y, z: player.z, heading: player.heading, pitch: player.pitch, roll: player.roll, speed: player.speed, ammo: player.ammo, missiles: player.missiles, damage: player.damage, alive: player.alive, locked: player.locked, lockT: player.lockT },
+      cobra: { x: cobra.x, y: cobra.y, z: cobra.z, damage: cobra.damage, alive: cobra.alive, state: cobra.aiState },
+      missiles: G.missiles.length, time: G.time
+    };
+  },
+  startSingle() { startGame('single'); },
+  setKeys(k) { Object.assign(keys, k); },
+  forceWaterCrash() { player.y = 0.5; player.pitch = -0.6; },
+  forceLock() { cobra.x = player.x + Math.sin(player.heading) * 400; cobra.z = player.z + Math.cos(player.heading) * 400; cobra.y = player.y; cobra.heading = player.heading; },
+  room() { return G.room ? G.room.status() : null; }
+};
+
+/* ---------------- online room (PeerJS, free public broker) ---------------- */
+const ROOM_ID = 'storm-dogfight-room';
+const PALETTE = ['#ff3b30', '#ffd23e', '#37d67a', '#b45cff', '#ff7ad9', '#4dc3ff', '#ff9a1f', '#7dffce'];
+const Room = {
+  peer: null, hostConn: null, clients: new Map(), players: new Map(),
+  myId: null, myName: 'PILOT', myColor: '#fff', isHost: false,
+  connected: false, failed: false, sendT: 0, retryT: 0, statusText: '',
+  join(callsign) {
+    this.myName = callsign; this.myId = 'p-' + Math.random().toString(36).slice(2, 8);
+    G.room = this;
+    this.myColor = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    this.players.clear(); this.clients.clear(); this.failed = false; this.connected = false;
+    this.setStatus('Joining the room…');
+    // Try to become the room host (first player owns the fixed room id).
+    let peer;
+    try { peer = new Peer(ROOM_ID); } catch (e) { return this.fail('Room unavailable (' + e.message + ')'); }
+    this.peer = peer;
+    peer.on('open', () => {
+      this.isHost = true; this.connected = true;
+      this.players.set(this.myId, this.selfState());
+      this.setStatus('YOU ARE HOST — room open. Waiting for other pilots…');
+      this.updateBoard();
+    });
+    peer.on('connection', (conn) => this.onHostConnection(conn));
+    peer.on('error', (err) => {
+      if (err && err.type === 'unavailable-id') {
+        // Room already has a host — join as a client.
+        peer.destroy();
+        this.joinAsClient();
+      } else if (err && (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) {
+        this.fail('Could not reach the online room (network). Playing solo vs COBRA.');
+      } else {
+        this.fail('Room error: ' + (err && err.type ? err.type : 'unknown') + '. Playing solo vs COBRA.');
+      }
+    });
+    peer.on('disconnected', () => { if (!this.connected) this.fail('Lost connection to the room. Playing solo vs COBRA.'); });
+  },
+  joinAsClient() {
+    let peer;
+    try { peer = new Peer(); } catch (e) { return this.fail('Room unavailable (' + e.message + ')'); }
+    this.peer = peer;
+    peer.on('open', () => {
+      this.isHost = false;
+      const conn = peer.connect(ROOM_ID, { reliable: true });
+      this.hostConn = conn;
+      conn.on('open', () => {
+        this.connected = true;
+        conn.send({ t: 'hello', id: this.myId, name: this.myName, color: this.myColor });
+        this.setStatus('Connected to the room.');
+      });
+      conn.on('data', (d) => this.onClientData(d));
+      conn.on('close', () => this.onDisconnect());
+      conn.on('error', () => this.onDisconnect());
+    });
+    peer.on('error', (err) => {
+      if (err && (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error')) {
+        this.fail('Could not reach the online room (network). Playing solo vs COBRA.');
+      }
+    });
+  },
+  onHostConnection(conn) {
+    conn.on('open', () => {
+      conn.on('data', (d) => this.onHostData(conn, d));
+      conn.on('close', () => { this.clients.delete(conn.peer); this.dropPlayer(conn.peer); });
+    });
+    conn.on('error', () => { this.clients.delete(conn.peer); this.dropPlayer(conn.peer); });
+  },
+  onHostData(conn, d) {
+    if (!d || !d.t) return;
+    if (d.t === 'hello') {
+      this.clients.set(conn.peer, conn);
+      this.players.set(d.id, { id: d.id, name: d.name || 'PILOT', color: d.color || '#fff', x: 0, y: 90, z: 0, heading: 0, pitch: 0, roll: 0, speed: 60, damage: 0, alive: true, kills: 0, respawnT: 0 });
+      conn.send({ t: 'welcome', yourId: d.id, players: [...this.players.values()] });
+      this.broadcast({ t: 'join', player: this.players.get(d.id) });
+      this.setStatus(this.players.size + ' pilot' + (this.players.size > 1 ? 's' : '') + ' in the room');
+      this.updateBoard();
+    } else if (d.t === 'state') {
+      const p = this.players.get(d.id);
+      if (p) Object.assign(p, d.s);
+    } else if (d.t === 'event') {
+      this.handleEvent(d.e, conn.peer);
+      this.broadcast({ t: 'event', e: d.e }, conn.peer);
+    }
+  },
+  onClientData(d) {
+    if (!d || !d.t) return;
+    if (d.t === 'welcome') {
+      this.players.clear();
+      for (const p of d.players) this.players.set(p.id, p);
+      this.players.set(this.myId, this.selfState());
+      this.setStatus(this.players.size + ' pilot' + (this.players.size > 1 ? 's' : '') + ' in the room');
+      this.updateBoard();
+    } else if (d.t === 'snap') {
+      for (const s of d.players) {
+        if (s.id === this.myId) continue;
+        const p = this.players.get(s.id);
+        if (p) Object.assign(p, s); else this.players.set(s.id, s);
+      }
+      // drop players who left
+      for (const id of [...this.players.keys()]) {
+        if (id !== this.myId && !d.players.some((s) => s.id === id)) this.players.delete(id);
+      }
+      this.setStatus(this.players.size + ' pilot' + (this.players.size > 1 ? 's' : '') + ' in the room');
+      this.updateBoard();
+    } else if (d.t === 'join') {
+      this.players.set(d.player.id, d.player);
+      this.updateBoard();
+    } else if (d.t === 'event') {
+      this.handleEvent(d.e, null);
+    } else if (d.t === 'leave') {
+      this.players.delete(d.id); this.updateBoard();
+    }
+  },
+  handleEvent(e, fromPeer) {
+    if (!e) return;
+    if (e.t === 'hit') {
+      // damage lands on the victim — only the victim applies it to itself
+      if (e.target === this.myId && player.alive) {
+        player.lastAttackerId = e.by;
+        applyDamage(player, e.points, { id: e.by, name: e.byName || 'ENEMY', kills: 0 });
+      }
+    } else if (e.t === 'kill') {
+      const victim = e.victim === this.myId ? player : this.players.get(e.victim);
+      if (victim && victim.alive !== false) {
+        if (e.victim !== this.myId) { victim.alive = false; victim.respawnT = 2.6; explode(victim.x, victim.y, victim.z, true); }
+        // credit the killer
+        const killer = e.by === this.myId ? player : this.players.get(e.by);
+        if (killer) { killer.kills = (killer.kills || 0) + 1; if (e.by === this.myId) G.scoreYou = player.kills; }
+        if (e.victim === this.myId) { /* my own client already ran killJet */ }
+        else if (e.by === this.myId) showCenter(e.victimName + ' SHOT DOWN', 'Kill ' + G.scoreYou + ' of 3'), setTimeout(hideCenter, 1600);
+        this.updateBoard();
+      }
+    } else if (e.t === 'crash') {
+      const victim = e.victim === this.myId ? player : this.players.get(e.victim);
+      if (victim && victim.alive !== false && e.victim !== this.myId) {
+        victim.alive = false; victim.respawnT = 2.6; explode(victim.x, 2, victim.z, true);
+        player.kills++; G.scoreYou = player.kills;
+        showCenter((victim.name || 'ENEMY') + ' CRASHED INTO THE SEA', 'Kill ' + G.scoreYou + ' of 3');
+        setTimeout(hideCenter, 1600);
+        this.updateBoard();
+      }
+    } else if (e.t === 'missile') {
+      if (e.at === this.myId && player.alive) showMissileWarning();
+    }
+  },
+  selfState() {
+    return { id: this.myId, name: this.myName, color: this.myColor, x: player.x, y: player.y, z: player.z, heading: player.heading, pitch: player.pitch, roll: player.roll, speed: player.speed, damage: player.damage, alive: player.alive, kills: player.kills, respawnT: 0 };
+  },
+  broadcast(msg, exceptPeer) {
+    if (!this.isHost) return;
+    for (const [id, conn] of this.clients) {
+      if (id === exceptPeer) continue;
+      try { if (conn.open) conn.send(msg); } catch (e) { /* ignore */ }
+    }
+  },
+  sendEvent(e) {
+    if (!this.connected) return;
+    if (this.isHost) { this.handleEvent(e, null); this.broadcast({ t: 'event', e }); }
+    else if (this.hostConn && this.hostConn.open) { try { this.hostConn.send({ t: 'event', e }); } catch (err) { /* ignore */ } }
+  },
+  sendState() {
+    const s = this.selfState();
+    if (this.isHost) {
+      this.players.set(this.myId, s);
+      this.broadcast({ t: 'snap', players: [...this.players.values()] });
+    } else if (this.hostConn && this.hostConn.open) {
+      try { this.hostConn.send({ t: 'state', id: this.myId, s }); } catch (e) { /* ignore */ }
+    }
+  },
+  tick(dt) {
+    if (G.mode !== 'multi') return;
+    this.sendT -= dt;
+    if (this.sendT <= 0) { this.sendT = 0.1; this.sendState(); }
+    // COBRA fills the room while alone; despawns when humans arrive
+    if (this.players.size <= 1) {
+      if (!cobra.alive && !cobra.dead) { /* cobra already dead this round — leave it */ }
+      if (!cobra.alive && cobra.dead && cobra.respawnT <= 0) { /* respawn handled by main loop */ }
+    } else if (cobra.alive) {
+      cobra.alive = false; cobra.dead = true;
+    }
+    // remote respawns
+    for (const p of this.players.values()) {
+      if (p.id === this.myId) continue;
+      if (!p.alive && p.respawnT > 0) {
+        p.respawnT -= dt;
+        if (p.respawnT <= 0) { p.alive = true; p.damage = 0; p.x = rand(-300, 300); p.z = rand(-300, 300); p.y = 90; }
+      }
+    }
+    // room score = my kills vs best other
+    let bestOther = 0;
+    for (const p of this.players.values()) if (p.id !== this.myId) bestOther = Math.max(bestOther, p.kills || 0);
+    if (cobra.alive === false && this.players.size > 1) G.scoreEnemy = bestOther;
+    else if (this.players.size <= 1) G.scoreEnemy = cobra.kills;
+    this.updateBoard();
+  },
+  updateBoard() {
+    const rows = [];
+    const list = [...this.players.values()].sort((a, b) => (b.kills || 0) - (a.kills || 0));
+    for (const p of list) rows.push(`<div class="row${p.id === this.myId ? ' me' : ''}">${p.name} — ${p.kills || 0} kill${(p.kills || 0) === 1 ? '' : 's'}${p.alive ? '' : ' (down)'}</div>`);
+    if (this.players.size <= 1 && cobra.alive) rows.push(`<div class="row">COBRA — ${cobra.kills} kills</div>`);
+    const html = rows.join('') || '<div class="row">Waiting for pilots…</div>';
+    if (html !== this._lastBoard) { this._lastBoard = html; $('boardRows').innerHTML = html; }
+  },
+  setStatus(t) { this.statusText = t; $('netStatus').textContent = t; $('roomStatus').textContent = t; },
+  fail(msg) {
+    this.failed = true; this.connected = false;
+    this.setStatus(msg);
+    // fall back to solo-vs-COBRA inside the room screen
+    if (G.mode === 'multi') { $('scoreboard').classList.add('hidden'); }
+  },
+  onDisconnect() {
+    if (G.mode !== 'multi') return;
+    this.connected = false;
+    this.players.clear(); this.players.set(this.myId, this.selfState());
+    this.setStatus('Lost the room — playing solo vs COBRA. Rejoin from the menu to try again.');
+    this.updateBoard();
+  },
+  leave() {
+    try { if (this.isHost) this.broadcast({ t: 'leave', id: this.myId }); else if (this.hostConn) this.hostConn.send({ t: 'event', e: { t: 'leave', id: this.myId } }); } catch (e) { /* ignore */ }
+    try { if (this.peer) this.peer.destroy(); } catch (e) { /* ignore */ }
+    this.peer = null; this.hostConn = null; this.clients.clear(); this.players.clear();
+    this.connected = false; this.isHost = false;
+    $('netStatus').textContent = '';
+  },
+  status() {
+    return { connected: this.connected, isHost: this.isHost, failed: this.failed, players: this.players.size, names: [...this.players.values()].map((p) => p.name), status: this.statusText };
+  }
+};
+</script>
+</body>
+</html>
